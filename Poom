@@ -1,0 +1,167 @@
+-- LocalScript: Ponkrit GUI
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local player = Players.LocalPlayer
+local character = player.Character or player.CharacterAdded:Wait()
+local humanoid = character:WaitForChild("Humanoid")
+local animator = humanoid:FindFirstChildWhichIsA("Animator") or Instance.new("Animator", humanoid)
+
+-- Animation IDs (replace with your own)
+local animations = {
+	Speed = "rbxassetid://1234567890",
+	Jump = "rbxassetid://1234567891",
+	Fly = "rbxassetid://1234567892",
+	God = "rbxassetid://1234567893"
+}
+
+local loadedAnimations = {}
+for name, id in pairs(animations) do
+	local anim = Instance.new("Animation")
+	anim.AnimationId = id
+	loadedAnimations[name] = animator:LoadAnimation(anim)
+	loadedAnimations[name].Looped = true
+end
+
+local function playAnimation(name)
+	if loadedAnimations[name] and not loadedAnimations[name].IsPlaying then
+		loadedAnimations[name]:Play()
+	end
+end
+
+local function stopAnimation(name)
+	if loadedAnimations[name] and loadedAnimations[name].IsPlaying then
+		loadedAnimations[name]:Stop()
+	end
+end
+
+-- GUI Creation
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "Ponkrit"
+screenGui.Parent = player:WaitForChild("PlayerGui")
+
+local frame = Instance.new("Frame")
+frame.Size = UDim2.new(0, 220, 0, 360)
+frame.Position = UDim2.new(0, 20, 0.5, -180)
+frame.BackgroundColor3 = Color3.fromRGB(25,25,25)
+frame.BorderSizePixel = 0
+frame.Active = true
+frame.Draggable = true
+frame.Parent = screenGui
+
+-- Title Bar
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1,0,0,30)
+title.BackgroundColor3 = Color3.fromRGB(50,50,50)
+title.Text = "Ponkrit"
+title.TextColor3 = Color3.new(1,1,1)
+title.Font = Enum.Font.SourceSansBold
+title.TextSize = 20
+title.Parent = frame
+
+-- Close Button
+local closeBtn = Instance.new("TextButton")
+closeBtn.Size = UDim2.new(0,30,0,30)
+closeBtn.Position = UDim2.new(1,-30,0,0)
+closeBtn.Text = "X"
+closeBtn.BackgroundColor3 = Color3.fromRGB(180,50,50)
+closeBtn.TextColor3 = Color3.new(1,1,1)
+closeBtn.Font = Enum.Font.SourceSansBold
+closeBtn.TextSize = 18
+closeBtn.Parent = frame
+closeBtn.MouseButton1Click:Connect(function()
+	frame.Visible = false
+end)
+
+-- Layout
+local uiList = Instance.new("UIListLayout")
+uiList.Padding = UDim.new(0,8)
+uiList.HorizontalAlignment = Enum.HorizontalAlignment.Center
+uiList.SortOrder = Enum.SortOrder.LayoutOrder
+uiList.Parent = frame
+
+-- Fly State
+local flyEnabled = false
+local flyConnection
+
+-- Button Creator
+local function createButton(text, color, callback)
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(1,-16,0,40)
+	btn.BackgroundColor3 = color
+	btn.TextColor3 = Color3.new(1,1,1)
+	btn.Text = text
+	btn.Font = Enum.Font.SourceSansBold
+	btn.TextSize = 18
+	btn.Parent = frame
+	btn.MouseButton1Click:Connect(function()
+		pcall(callback)
+	end)
+end
+
+-- Buttons
+createButton("Speed x5",Color3.fromRGB(80,160,240),function()
+	humanoid.WalkSpeed = 80
+	playAnimation("Speed")
+end)
+
+createButton("Jump x5",Color3.fromRGB(120,200,120),function()
+	humanoid.JumpPower = 250
+	playAnimation("Jump")
+end)
+
+createButton("Reset",Color3.fromRGB(200,200,200),function()
+	humanoid.WalkSpeed = 16
+	humanoid.JumpPower = 50
+	for _,anim in pairs(loadedAnimations) do
+		anim:Stop()
+	end
+end)
+
+createButton("God Mode",Color3.fromRGB(255,215,0),function()
+	playAnimation("God")
+	humanoid.Health = humanoid.MaxHealth
+	humanoid.HealthChanged:Connect(function()
+		humanoid.Health = humanoid.MaxHealth
+	end)
+end)
+
+createButton("Toggle Fly",Color3.fromRGB(200,80,200),function()
+	flyEnabled = not flyEnabled
+	local root = character:WaitForChild("HumanoidRootPart")
+	if flyEnabled then
+		local bv = Instance.new("BodyVelocity")
+		bv.Name = "PonkritFly_BV"
+		bv.MaxForce = Vector3.new(1e5,1e5,1e5)
+		bv.Velocity = Vector3.new(0,0,0)
+		bv.Parent = root
+
+		local bg = Instance.new("BodyGyro")
+		bg.Name = "PonkritFly_BG"
+		bg.MaxTorque = Vector3.new(1e5,1e5,1e5)
+		bg.CFrame = root.CFrame
+		bg.Parent = root
+
+		playAnimation("Fly")
+
+		flyConnection = RunService.RenderStepped:Connect(function()
+			if not flyEnabled or not root then return end
+			local cam = workspace.CurrentCamera
+			local moveDir = humanoid.MoveDirection
+			local vy = 0
+			if UserInputService:IsKeyDown(Enum.KeyCode.Space) then vy = 30 end
+			if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then vy = -30 end
+			bv.Velocity = (cam.CFrame.LookVector * (moveDir.Magnitude * 50)) + Vector3.new(0, vy, 0)
+			bg.CFrame = cam.CFrame
+		end)
+	else
+		if flyConnection then
+			flyConnection:Disconnect()
+			flyConnection = nil
+		end
+		if root:FindFirstChild("PonkritFly_BV") then root.PonkritFly_BV:Destroy() end
+		if root:FindFirstChild("PonkritFly_BG") then root.PonkritFly_BG:Destroy() end
+		stopAnimation("Fly")
+	end
+end)
